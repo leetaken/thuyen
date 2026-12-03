@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chuyến Đò Vượt Sóng - Trò Chơi Gọi Tên Học Sinh</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (XLSX) để đọc file Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Tone.js tạo hiệu ứng âm thanh không cần file ngoài -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Canvas Confetti cho pháo hoa chúc mừng -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Fonts: Nunito & Pacifico -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&family=Pacifico&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            overflow-x: hidden;
+            user-select: none;
+        }
+        .font-title {
+            font-family: 'Pacifico', cursive;
+        }
+
+        /* Tùy chỉnh thanh cuộn */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(14, 116, 144, 0.5);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(14, 116, 144, 0.8);
+        }
+
+        /* Hiệu ứng nút bấm nổi 3D */
+        .btn-3d {
+            transition: all 0.15s ease;
+            box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+        }
+        .btn-3d:active:not(:disabled) {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+        }
+        .btn-3d:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        /* Hiệu ứng chữ Zzz bay lên cho học sinh ngủ gật */
+        @keyframes floatZ {
+            0% { transform: translate(0, 0) scale(0.7); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translate(12px, -22px) scale(1.2); opacity: 0; }
+        }
+        .zzz-anim {
+            animation: floatZ 2s infinite ease-in-out;
+        }
+        .zzz-anim-delay {
+            animation: floatZ 2s infinite ease-in-out 1s;
+        }
+
+        /* Hiệu ứng rung chuông báo thức */
+        @keyframes ringBell {
+            0%, 100% { transform: rotate(0deg); }
+            15% { transform: rotate(18deg); }
+            30% { transform: rotate(-16deg); }
+            45% { transform: rotate(14deg); }
+            60% { transform: rotate(-12deg); }
+            75% { transform: rotate(8deg); }
+        }
+        .animate-bell {
+            animation: ringBell 0.8s ease-in-out infinite;
+        }
+
+        /* Hiệu ứng popup bật lên */
+        @keyframes popIn {
+            0% { transform: scale(0.5); opacity: 0; }
+            70% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in {
+            animation: popIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-b from-sky-300 via-sky-200 to-cyan-100 min-h-screen flex flex-col text-slate-800">
+
+    <!-- Thanh tiêu đề trên cùng -->
+    <header class="w-full bg-white/80 backdrop-blur-md shadow-sm border-b border-sky-200 px-4 py-3 z-20">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-2xl shadow-md">
+                    ⛵
+                </div>
+                <div>
+                    <h1 class="font-title text-2xl sm:text-3xl text-sky-800 tracking-wide drop-shadow-sm">
+                        Chuyến Đò Vượt Sóng
+                    </h1>
+                    <p class="text-xs sm:text-sm text-sky-600 font-bold">Ai ngủ quên trên thuyền sẽ được gọi tên!</p>
+                </div>
+            </div>
+
+            <!-- Các nút điều khiển phụ -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button id="btnSound" onclick="toggleSound()" class="p-2.5 sm:px-3.5 sm:py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-sm flex items-center gap-1.5 transition shadow-sm" title="Bật/Tắt âm thanh">
+                    <span id="soundIcon">🔊</span>
+                    <span class="hidden sm:inline" id="soundText">Âm thanh: Bật</span>
+                </button>
+                <button onclick="openManageModal()" class="btn-3d px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm flex items-center gap-2">
+                    <span>📋</span>
+                    <span>Danh sách lớp (<span id="headerStudentCount">0</span>)</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Khu vực chính của trò chơi -->
+    <main class="flex-1 flex flex-col items-center justify-between w-full max-w-7xl mx-auto p-3 sm:p-5 gap-4 relative">
+        
+        <!-- Thanh trạng thái / Thông báo diễn biến -->
+        <div id="statusBanner" class="w-full max-w-2xl bg-white/90 backdrop-blur border-2 border-amber-300 rounded-2xl px-4 py-2.5 shadow-md text-center transition-all">
+            <p id="statusText" class="text-base sm:text-lg font-extrabold text-amber-800">
+                🌊 Sẵn sàng ra khơi! Hãy nhấn nút "Gọi Thuyền Vượt Sóng" bên dưới.
+            </p>
+        </div>
+
+        <!-- Khung Canvas Biển & Thuyền -->
+        <div class="relative w-full flex-1 min-h-[340px] sm:min-h-[420px] rounded-3xl overflow-hidden shadow-2xl border-4 border-white/80 bg-gradient-to-b from-sky-300 via-sky-200 to-blue-400">
+            <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+
+            <!-- Lớp phủ hiển thị thẻ học sinh đang được quét nhanh trên thuyền -->
+            <div id="scannerOverlay" class="hidden absolute top-4 left-1/2 -translate-x-1/2 bg-amber-500/95 text-white px-6 py-2.5 rounded-full shadow-lg border-2 border-white font-extrabold text-lg sm:text-xl tracking-wide flex items-center gap-2 z-10">
+                <span class="animate-spin">🧭</span>
+                <span>Đang kiểm tra: <span id="scanningName" class="underline decoration-yellow-200">...</span></span>
+            </div>
+
+            <!-- Chú thích nhỏ góc dưới -->
+            <div class="absolute bottom-3 left-3 bg-white/75 backdrop-blur-sm px-3 py-1.5 rounded-xl text-xs font-bold text-sky-900 pointer-events-none">
+                💤 Hành khách trên đò: <span id="onBoatCount">0</span> bạn
+            </div>
+        </div>
+
+        <!-- Hàng nút điều khiển đặt bên ngoài Canvas -->
+        <div class="w-full flex flex-wrap items-center justify-center gap-3 sm:gap-5 py-2">
+            <button id="btnStartWave" onclick="startVoyage()" class="btn-3d px-7 py-3.5 sm:px-9 sm:py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-black text-lg sm:text-xl tracking-wide flex items-center gap-3 border-2 border-amber-200">
+                <span class="text-2xl">🌊</span>
+                <span>GỌI THUYỀN VƯỢT SÓNG</span>
+            </button>
+
+            <button onclick="resetAllStudents()" class="btn-3d px-5 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-700 font-extrabold text-sm sm:text-base border-2 border-slate-200 flex items-center gap-2" title="Cho tất cả học sinh đã gọi quay lại thuyền">
+                <span>🔄</span>
+                <span>Cho tất cả lên lại thuyền (<span id="calledCount">0</span> đã gọi)</span>
+            </button>
+        </div>
+    </main>
+
+    <!-- MODAL 1: KẾT QUẢ HỌC SINH NGỦ QUÊN BỊ GỌI TÊN -->
+    <div id="winnerModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="animate-pop-in bg-gradient-to-b from-amber-50 to-white w-full max-w-md rounded-3xl shadow-2xl border-4 border-amber-400 p-6 sm:p-8 text-center relative overflow-hidden">
+            <!-- Trang trí góc -->
+            <div class="absolute -top-6 -left-6 w-20 h-20 bg-amber-300/40 rounded-full"></div>
+            <div class="absolute -bottom-6 -right-6 w-24 h-24 bg-sky-300/40 rounded-full"></div>
+
+            <div class="inline-flex items-center justify-center w-20 h-20 rounded-full bg-amber-100 border-4 border-amber-400 text-5xl mb-3 animate-bell shadow-inner">
+                ⏰
+            </div>
+            
+            <div class="inline-block bg-rose-100 text-rose-700 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full mb-2 border border-rose-200">
+                💤 PHÁT HIỆN NGỦ QUÊN TRÊN THUYỀN!
+            </div>
+
+            <h2 class="text-slate-600 font-bold text-base sm:text-lg">Xin mời bạn:</h2>
+            <div id="winnerNameDisplay" class="my-3 py-4 px-3 bg-gradient-to-r from-sky-500 to-blue-600 text-white rounded-2xl font-black text-2xl sm:text-4xl shadow-lg border-2 border-sky-300 break-words">
+                Nguyễn Văn A
+            </div>
+            <p class="text-slate-600 font-semibold text-sm sm:text-base mb-6">
+                Thức dậy vượt sóng và trả lời câu hỏi của thầy/cô nhé! ⛵✨
+            </p>
+
+            <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                <button onclick="confirmWinner(true)" class="btn-3d flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-base flex items-center justify-center gap-2">
+                    <span>✅</span>
+                    <span>Đã gọi (Tạm rời đò)</span>
+                </button>
+                <button onclick="confirmWinner(false)" class="btn-3d py-3 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-extrabold text-sm flex items-center justify-center gap-1">
+                    <span>↩️</span>
+                    <span>Giữ lại thuyền</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 2: QUẢN LÝ DANH SÁCH HỌC SINH (NHẬP THỦ CÔNG & EXCEL) -->
+    <div id="manageModal" class="hidden fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-40 flex items-center justify-center p-3 sm:p-5">
+        <div class="bg-white w-full max-w-3xl max-h-[90vh] rounded-3xl shadow-2xl border-2 border-sky-200 flex flex-col overflow-hidden">
+            
+            <!-- Header Modal -->
+            <div class="bg-gradient-to-r from-sky-600 to-blue-700 px-6 py-4 flex items-center justify-between text-white">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-2xl">📋</span>
+                    <h3 class="text-xl font-black">Quản Lý Danh Sách Hành Khách</h3>
+                </div>
+                <button onclick="closeManageModal()" class="w-9 h-9 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center font-bold text-lg transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Nội dung Modal -->
+            <div class="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
+                
+                <!-- Tabs chuyển đổi phương thức nhập -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Cột 1: Nhập thủ công -->
+                    <div class="bg-sky-50 p-4 rounded-2xl border border-sky-200 flex flex-col justify-between">
+                        <div>
+                            <h4 class="font-extrabold text-sky-900 flex items-center gap-2 mb-2">
+                                <span>✍️</span> Nhập thủ công (mỗi dòng 1 tên)
+                            </h4>
+                            <textarea id="manualInput" rows="4" class="w-full rounded-xl border-2 border-sky-200 p-3 text-sm font-semibold focus:outline-none focus:border-sky-500" placeholder="Ví dụ:&#10;Nguyễn Minh Anh&#10;Trần Hoàng Nam&#10;Lê Thu Hà"></textarea>
+                        </div>
+                        <button onclick="addManualStudents()" class="btn-3d mt-3 w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm">
+                            ➕ Thêm vào danh sách
+                        </button>
+                    </div>
+
+                    <!-- Cột 2: Nhập từ Excel -->
+                    <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 flex flex-col justify-between">
+                        <div>
+                            <h4 class="font-extrabold text-emerald-900 flex items-center gap-2 mb-2">
+                                <span>📊</span> Nhập từ file Excel (.xlsx, .xls, .csv)
+                            </h4>
+                            <p class="text-xs text-emerald-700 font-semibold mb-3">
+                                Hệ thống tự động nhận diện cột có tiêu đề <b>"Họ và tên"</b>, <b>"Tên"</b> hoặc lấy cột chứa tên đầu tiên trong file.
+                            </p>
+                            <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-emerald-400 rounded-xl cursor-pointer bg-white hover:bg-emerald-100/50 transition">
+                                <div class="flex flex-col items-center justify-center pt-2 pb-2 text-center px-2">
+                                    <span class="text-2xl mb-1">📁</span>
+                                    <p class="text-xs font-extrabold text-emerald-800">Nhấn để chọn file Excel từ máy</p>
+                                </div>
+                                <input id="excelFileInput" type="file" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleExcelUpload(event)" />
+                            </label>
+                        </div>
+                        <div class="mt-3 flex items-center justify-between gap-2">
+                            <button onclick="downloadSampleExcel()" class="text-xs font-extrabold text-emerald-700 underline hover:text-emerald-900">
+                                ⬇️ Tải file Excel mẫu
+                            </button>
+                            <span id="excelStatus" class="text-xs font-bold text-emerald-600"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Danh sách học sinh hiện tại -->
+                <div class="bg-slate-50 rounded-2xl border border-slate-200 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <h4 class="font-extrabold text-slate-800">
+                            Danh sách hiện tại: <span id="modalTotalCount" class="text-sky-600">0</span> học sinh
+                        </h4>
+                        <div class="flex items-center gap-2">
+                            <button onclick="loadSampleStudents()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-xs transition">
+                                ✨ Nạp dữ liệu mẫu
+                            </button>
+                            <button onclick="clearAllStudents()" class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-xs transition">
+                                🗑️ Xóa tất cả
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Lưới hiển thị từng học sinh -->
+                    <div id="studentListGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+                        <!-- Render bằng JS -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="bg-slate-100 px-6 py-3.5 border-t border-slate-200 flex justify-end">
+                <button onclick="closeManageModal()" class="btn-3d px-6 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-sm">
+                    Hoàn tất & Ra khơi ⛵
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hộp thông báo Toast nhỏ gọn thay cho alert() -->
+    <div id="toastBox" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div id="toastContent" class="bg-slate-800 text-white px-5 py-3 rounded-2xl shadow-xl font-bold text-sm flex items-center gap-2.5">
+            <span id="toastIcon">ℹ️</span>
+            <span id="toastMessage">Thông báo</span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. QUẢN LÝ TRẠNG THÁI & DỮ LIỆU HỌC SINH
+         * ============================================================================
+         */
+        const STORAGE_KEY = 'chuyen_do_vuot_song_students_v1';
+        let students = []; // Mảng đối tượng: { id, name, avatar, called }
+        let isSoundEnabled = true;
+        let gameState = 'IDLE'; // 'IDLE' | 'VOYAGING' | 'RESULT'
+        let highlightedStudentId = null; // ID học sinh đang được quét đèn/chọn
+        let selectedWinner = null;
+
+        // Bộ biểu tượng khuôn mặt học sinh ngộ nghĩnh
+        const AVATARS = ['👦', '👧', '🧒', '🧑', '👱‍♀️', '👱', '🤓', '😎', '🥳', '🤠'];
+
+        // Dữ liệu mẫu khởi tạo lần đầu
+        const DEFAULT_STUDENTS = [
+            "Nguyễn Minh Anh", "Trần Hoàng Nam", "Lê Thị Thu Hà", "Phạm Gia Bảo",
+            "Hoàng Khánh Linh", "Vũ Đức Mạnh", "Đặng Ngọc Diệp", "Bùi Quang Huy",
+            "Đỗ Phương Thảo", "Ngô Tuấn Kiệt", "Dương Bảo Ngọc", "Lý Hải Đăng"
+        ];
+
+        // Khởi tạo dữ liệu từ LocalStorage hoặc nạp mẫu
+        function initData() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    students = JSON.parse(saved);
+                } else {
+                    students = DEFAULT_STUDENTS.map((name, idx) => createStudentObj(name, idx));
+                    saveData();
+                }
+            } catch (e) {
+                students = DEFAULT_STUDENTS.map((name, idx) => createStudentObj(name, idx));
+            }
+            updateUI();
+        }
+
+        function createStudentObj(name, indexOffset = 0) {
+            return {
+                id: Date.now().toString(36) + Math.random().toString(36).substring(2, 6) + indexOffset,
+                name: name.trim(),
+                avatar: AVATARS[Math.floor(Math.random() * AVATARS.length)],
+                called: false
+            };
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(students));
+            } catch (e) {
+                console.warn('Không thể lưu vào localStorage', e);
+            }
+            updateUI();
+        }
+
+        /**
+         * ============================================================================
+         * 2. HỆ THỐNG ÂM THANH TỔNG HỢP BẰNG TONE.JS (KHÔNG CẦN FILE NGOÀI)
+         * ============================================================================
+         */
+        let synth = null;
+        let bellSynth = null;
+
+        function initAudio() {
+            if (!synth && window.Tone) {
+                synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+                bellSynth = new Tone.MetalSynth({
+                    frequency: 400,
+                    envelope: { attack: 0.001, decay: 0.4, release: 0.2 },
+                    harmonicity: 5.1,
+                    modulationIndex: 32,
+                    resonance: 4000,
+                    octaves: 1.5
+                }).toDestination();
+                bellSynth.volume.value = -10;
+            }
+        }
+
+        function toggleSound() {
+            isSoundEnabled = !isSoundEnabled;
+            document.getElementById('soundIcon').textContent = isSoundEnabled ? '🔊' : '🔇';
+            document.getElementById('soundText').textContent = isSoundEnabled ? 'Âm thanh: Bật' : 'Âm thanh: Tắt';
+            showToast(isSoundEnabled ? 'Đã bật âm thanh' : 'Đã tắt âm thanh', isSoundEnabled ? '🔊' : '🔇');
+        }
+
+        function playTickSound(pitchIndex = 0) {
+            if (!isSoundEnabled) return;
+            try {
+                initAudio();
+                if (Tone.context.state !== 'running') Tone.start();
+                const notes = ['C4', 'D4', 'E4', 'G4', 'A4', 'C5'];
+                const note = notes[pitchIndex % notes.length];
+                synth.triggerAttackRelease(note, '32n');
+            } catch (e) {}
+        }
+
+        function playWakeUpAlarm() {
+            if (!isSoundEnabled) return;
+            try {
+                initAudio();
+                if (Tone.context.state !== 'running') Tone.start();
+                const now = Tone.now();
+                // Tiếng chuông reng reng vui nhộn + hợp âm chiến thắng
+                bellSynth.triggerAttackRelease('16n', now);
+                bellSynth.triggerAttackRelease('16n', now + 0.12);
+                bellSynth.triggerAttackRelease('16n', now + 0.24);
+                synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '4n', now + 0.3);
+            } catch (e) {}
+        }
+
+        /**
+         * ============================================================================
+         * 3. HIỂN THỊ THÔNG BÁO TOAST & CẬP NHẬT GIAO DIỆN
+         * ============================================================================
+         */
+        let toastTimeout = null;
+        function showToast(message, icon = 'ℹ️') {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastMessage').textContent = message;
+            document.getElementById('toastIcon').textContent = icon;
+            box.classList.remove('translate-y-20', 'opacity-0');
+            
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                box.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        function updateUI() {
+            const activeStudents = students.filter(s => !s.called);
+            const calledStudents = students.filter(s => s.called);
+
+            document.getElementById('headerStudentCount').textContent = students.length;
+            document.getElementById('onBoatCount').textContent = activeStudents.length;
+            document.getElementById('calledCount').textContent = calledStudents.length;
+            document.getElementById('modalTotalCount').textContent = students.length;
+
+            renderStudentGrid();
+        }
+
+        function renderStudentGrid() {
+            const grid = document.getElementById('studentListGrid');
+            if (students.length === 0) {
+                grid.innerHTML = `<div class="col-span-full text-center py-6 text-slate-400 font-bold text-sm">Chưa có học sinh nào. Hãy nhập tên hoặc tải file Excel lên nhé!</div>`;
+                return;
+            }
+
+            grid.innerHTML = students.map(s => `
+                <div class="flex items-center justify-between px-3 py-2 rounded-xl border ${s.called ? 'bg-slate-200/70 border-slate-300 opacity-65' : 'bg-white border-sky-200 shadow-sm'}">
+                    <div class="flex items-center gap-2 overflow-hidden">
+                        <span class="text-lg">${s.avatar}</span>
+                        <span class="font-bold text-sm truncate ${s.called ? 'line-through text-slate-500' : 'text-slate-800'}" title="${s.name}">
+                            ${s.name}
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0 ml-1">
+                        <button onclick="toggleStudentCalled('${s.id}')" class="px-2 py-1 rounded-lg text-xs font-extrabold ${s.called ? 'bg-amber-100 text-amber-800 hover:bg-amber-200' : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'}" title="${s.called ? 'Cho lên lại thuyền' : 'Đánh dấu đã gọi'}">
+                            ${s.called ? 'Lên đò' : 'Trên đò'}
+                        </button>
+                        <button onclick="deleteStudent('${s.id}')" class="p-1 text-rose-500 hover:bg-rose-100 rounded-lg transition" title="Xóa học sinh">
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * ============================================================================
+         * 4. QUẢN LÝ MODAL THÊM / XÓA / NHẬP EXCEL
+         * ============================================================================
+         */
+        function openManageModal() {
+            if (gameState === 'VOYAGING') return;
+            document.getElementById('manageModal').classList.remove('hidden');
+            renderStudentGrid();
+        }
+
+        function closeManageModal() {
+            document.getElementById('manageModal').classList.add('hidden');
+        }
+
+        function addManualStudents() {
+            const textarea = document.getElementById('manualInput');
+            const rawText = textarea.value.trim();
+            if (!rawText) {
+                showToast('Vui lòng nhập ít nhất một tên học sinh!', '⚠️');
+                return;
+            }
+
+            const lines = rawText.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+            let addedCount = 0;
+
+            lines.forEach((name, idx) => {
+                students.push(createStudentObj(name, idx));
+                addedCount++;
+            });
+
+            textarea.value = '';
+            saveData();
+            showToast(`Đã thêm ${addedCount} học sinh lên thuyền!`, '⛵');
+        }
+
+        function deleteStudent(id) {
+            students = students.filter(s => s.id !== id);
+            saveData();
+        }
+
+        function toggleStudentCalled(id) {
+            const st = students.find(s => s.id === id);
+            if (st) {
+                st.called = !st.called;
+                saveData();
+            }
+        }
+
+        function clearAllStudents() {
+            students = [];
+            saveData();
+            showToast('Đã xóa toàn bộ danh sách!', '🗑️');
+        }
+
+        function loadSampleStudents() {
+            students = DEFAULT_STUDENTS.map((name, idx) => createStudentObj(name, idx));
+            saveData();
+            showToast('Đã nạp 12 học sinh mẫu!', '✨');
+        }
+
+        function resetAllStudents() {
+            if (gameState === 'VOYAGING') return;
+            if (students.length === 0) {
+                showToast('Danh sách đang trống!', '⚠️');
+                return;
+            }
+            students.forEach(s => s.called = false);
+            saveData();
+            document.getElementById('statusText').textContent = '⛵ Tất cả học sinh đã lên lại thuyền! Sẵn sàng vượt sóng!';
+            showToast('Tất cả học sinh đã quay lại thuyền!', '🔄');
+        }
+
+        // Xử lý đọc file Excel bằng SheetJS
+        function handleExcelUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // Chuyển sheet thành mảng 2 chiều
+                    const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+                    if (!rows || rows.length === 0) {
+                        showToast('File Excel trống không có dữ liệu!', '⚠️');
+                        return;
+                    }
+
+                    // Tìm cột chứa tên học sinh thông minh
+                    let nameColIndex = 0;
+                    let startRow = 0;
+                    const headerRow = rows[0].map(cell => String(cell || '').toLowerCase().trim());
+
+                    const nameKeywords = ['họ và tên', 'họ tên', 'tên học sinh', 'tên', 'name', 'student', 'học sinh'];
+                    const foundHeaderIdx = headerRow.findIndex(h => nameKeywords.some(kw => h.includes(kw)));
+
+                    if (foundHeaderIdx !== -1) {
+                        nameColIndex = foundHeaderIdx;
+                        startRow = 1; // Bỏ qua dòng tiêu đề
+                    } else {
+                        // Nếu dòng đầu tiên cột 0 là số thứ tự (STT) và cột 1 là chữ, chọn cột 1
+                        if (rows[0].length > 1 && !isNaN(Number(rows[0][0])) && isNaN(Number(rows[0][1]))) {
+                            nameColIndex = 1;
+                        }
+                        // Kiểm tra xem dòng 0 có phải chữ "STT" không
+                        if (headerRow[0] === 'stt' || headerRow[0] === 'tt') {
+                            nameColIndex = rows[0].length > 1 ? 1 : 0;
+                            startRow = 1;
+                        }
+                    }
+
+                    const extractedNames = [];
+                    for (let i = startRow; i < rows.length; i++) {
+                        const row = rows[i];
+                        if (row && row[nameColIndex] !== undefined && row[nameColIndex] !== null) {
+                            const val = String(row[nameColIndex]).trim();
+                            // Bỏ qua nếu chỉ là số hoặc rỗng
+                            if (val.length > 0 && isNaN(Number(val))) {
+                                extractedNames.push(val);
+                            }
+                        }
+                    }
+
+                    if (extractedNames.length === 0) {
+                        showToast('Không tìm thấy tên học sinh hợp lệ trong file!', '⚠️');
+                        return;
+                    }
+
+                    extractedNames.forEach((name, idx) => {
+                        students.push(createStudentObj(name, idx));
+                    });
+
+                    saveData();
+                    document.getElementById('excelStatus').textContent = `Đã thêm ${extractedNames.length} bạn!`;
+                    showToast(`Nhập thành công ${extractedNames.length} học sinh từ Excel!`, '📊');
+                } catch (err) {
+                    console.error(err);
+                    showToast('Lỗi đọc file Excel. Vui lòng kiểm tra định dạng!', '❌');
+                }
+                event.target.value = ''; // Reset input để có thể chọn lại cùng file
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Tạo & tải file Excel mẫu cho giáo viên
+        function downloadSampleExcel() {
+            try {
+                const sampleData = [
+                    ["STT", "Họ và tên"],
+                    [1, "Nguyễn An Bình"],
+                    [2, "Trần Minh Châu"],
+                    [3, "Lê Hoàng Dũng"],
+                    [4, "Phạm Thị Thu Giang"],
+                    [5, "Hoàng Gia Hưng"],
+                    [6, "Vũ Ngọc Khánh"],
+                    [7, "Đặng Phương Linh"],
+                    [8, "Bùi Tuấn Minh"]
+                ];
+                const ws = XLSX.utils.aoa_to_sheet(sampleData);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "DanhSachLop");
+                XLSX.writeFile(wb, "Mau_Danh_Sach_Hoc_Sinh.xlsx");
+                showToast('Đã tải xuống file Excel mẫu!', '⬇️');
+            } catch (e) {
+                showToast('Không thể tạo file mẫu trên trình duyệt này.', '⚠️');
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5. LOGIC TRÒ CHƠI CHUYẾN ĐÒ VƯỢT SÓNG
+         * ============================================================================
+         */
+        let waveIntensity = 1.0; // Độ cao và tốc độ sóng (tăng mạnh khi vượt sóng)
+        let boatSpeedMultiplier = 1.0;
+
+        function startVoyage() {
+            if (gameState !== 'IDLE') return;
+
+            const activeStudents = students.filter(s => !s.called);
+            if (activeStudents.length === 0) {
+                if (students.length === 0) {
+                    showToast('Chưa có học sinh nào trên thuyền! Hãy thêm danh sách trước.', '⚠️');
+                    openManageModal();
+                } else {
+                    showToast('Tất cả học sinh đều đã được gọi! Hãy nhấn "Cho tất cả lên lại thuyền".', '🎉');
+                }
+                return;
+            }
+
+            // Bắt đầu hành trình vượt sóng
+            gameState = 'VOYAGING';
+            const btn = document.getElementById('btnStartWave');
+            btn.disabled = true;
+            document.getElementById('scannerOverlay').classList.remove('hidden');
+            document.getElementById('statusText').textContent = '⛈️ Sóng to gió lớn nổi lên! Thuyền đang chao đảo... Ai đang ngủ quên đây?!';
+
+            // Chọn ngẫu nhiên người chiến thắng (người ngủ quên)
+            const winnerIndex = Math.floor(Math.random() * activeStudents.length);
+            selectedWinner = activeStudents[winnerIndex];
+
+            // Hiệu ứng quét nhanh qua tên từng học sinh với tốc độ chậm dần
+            let step = 0;
+            const totalSteps = 26 + Math.floor(Math.random() * 10);
+            let currentIdx = 0;
+
+            function runScanStep() {
+                // Tăng dần độ dữ dội của sóng ở nửa đầu và dịu lại ở cuối
+                const progress = step / totalSteps;
+                if (progress < 0.7) {
+                    waveIntensity = 1.0 + Math.sin(progress * Math.PI) * 2.4;
+                    boatSpeedMultiplier = 1.0 + Math.sin(progress * Math.PI) * 2.5;
+                } else {
+                    waveIntensity = 1.0 + (1 - progress) * 1.5;
+                    boatSpeedMultiplier = 1.0 + (1 - progress) * 1.5;
+                }
+
+                // Ở bước cuối cùng, dừng chính xác tại học sinh được chọn
+                if (step >= totalSteps) {
+                    highlightedStudentId = selectedWinner.id;
+                    document.getElementById('scanningName').textContent = selectedWinner.name;
+                    waveIntensity = 1.0;
+                    boatSpeedMultiplier = 1.0;
+
+                    setTimeout(() => {
+                        finishVoyage();
+                    }, 550);
+                    return;
+                }
+
+                const candidate = activeStudents[currentIdx % activeStudents.length];
+                highlightedStudentId = candidate.id;
+                document.getElementById('scanningName').textContent = candidate.name;
+                playTickSound(step);
+
+                currentIdx++;
+                step++;
+
+                // Tính độ trễ tăng dần (hiệu ứng vòng quay chậm dần hồi hộp)
+                const delay = 65 + Math.pow(progress, 2.4) * 340;
+                setTimeout(runScanStep, delay);
+            }
+
+            runScanStep();
+        }
+
+        function finishVoyage() {
+            gameState = 'RESULT';
+            document.getElementById('scannerOverlay').classList.add('hidden');
+            document.getElementById('statusText').textContent = `⏰ Reng reng! Bạn "${selectedWinner.name}" đang ngủ quên trên thuyền!`;
+            
+            playWakeUpAlarm();
+
+            // Bắn pháo giấy chúc mừng
+            if (window.confetti) {
+                confetti({
+                    particleCount: 80,
+                    spread: 70,
+                    origin: { y: 0.6 }
+                });
+            }
+
+            // Hiển thị Modal gọi tên
+            document.getElementById('winnerNameDisplay').textContent = selectedWinner.name;
+            document.getElementById('winnerModal').classList.remove('hidden');
+        }
+
+        function confirmWinner(markAsCalled) {
+            if (selectedWinner && markAsCalled) {
+                const st = students.find(s => s.id === selectedWinner.id);
+                if (st) st.called = true;
+                saveData();
+            }
+
+            document.getElementById('winnerModal').classList.add('hidden');
+            highlightedStudentId = null;
+            selectedWinner = null;
+            gameState = 'IDLE';
+            document.getElementById('btnStartWave').disabled = false;
+            document.getElementById('statusText').textContent = '🌊 Sẵn sàng cho đợt vượt sóng tiếp theo!';
+        }
+
+        /**
+         * ============================================================================
+         * 6. ĐỒ HỌA CANVAS: BIỂN CẢ, MÂY TRỜI, CON THUYỀN & HÀNH KHÁCH NGỦ GẬT
+         * ============================================================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let width = 0;
+        let height = 0;
+        let time = 0;
+
+        // Các đám mây trôi trên trời
+        const clouds = [
+            { x: 0.1, y: 0.15, scale: 1.0, speed: 0.015 },
+            { x: 0.45, y: 0.1, scale: 0.75, speed: 0.01 },
+            { x: 0.8, y: 0.18, scale: 1.15, speed: 0.018 }
+        ];
+
+        // Hải âu bay lượn
+        const seagulls = [
+            { x: 0.25, y: 0.22, offset: 0 },
+            { x: 0.31, y: 0.19, offset: 1.5 },
+            { x: 0.72, y: 0.25, offset: 3.1 }
+        ];
+
+        function resizeCanvas() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            width = rect.width;
+            height = rect.height;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Tính độ cao mặt sóng tại vị trí x và thời gian t
+        function getWaveY(x, t, baseWaterY, ampMult = 1) {
+            const amp1 = 14 * waveIntensity * ampMult;
+            const amp2 = 7 * waveIntensity * ampMult;
+            return baseWaterY 
+                + Math.sin(x * 0.012 + t * 2.5) * amp1 
+                + Math.cos(x * 0.025 - t * 1.8) * amp2;
+        }
+
+        function drawSun() {
+            const sunX = width - Math.min(90, width * 0.12);
+            const sunY = Math.min(75, height * 0.16);
+            const radius = Math.min(34, width * 0.05);
+
+            // Hào quang mặt trời
+            const grad = ctx.createRadialGradient(sunX, sunY, radius * 0.5, sunX, sunY, radius * 2.4);
+            grad.addColorStop(0, 'rgba(253, 224, 71, 0.85)');
+            grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, radius * 2.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Lõi mặt trời
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(sunX, sunY, radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawClouds(dt) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            clouds.forEach(c => {
+                c.x += c.speed * dt * boatSpeedMultiplier;
+                if (c.x > 1.2) c.x = -0.2;
+
+                const cx = c.x * width;
+                const cy = c.y * height;
+                const s = c.scale * Math.min(1, width / 700);
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, 24 * s, 0, Math.PI * 2);
+                ctx.arc(cx + 22 * s, cy - 8 * s, 28 * s, 0, Math.PI * 2);
+                ctx.arc(cx + 48 * s, cy, 22 * s, 0, Math.PI * 2);
+                ctx.arc(cx + 24 * s, cy + 8 * s, 22 * s, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawSeagulls(t) {
+            ctx.strokeStyle = '#0369A1';
+            ctx.lineWidth = 2;
+            seagulls.forEach(b => {
+                const bx = ((b.x + t * 0.02) % 1.1) * width;
+                const by = b.y * height + Math.sin(t * 3 + b.offset) * 8;
+                const flap = Math.sin(t * 7 + b.offset) * 6;
+
+                ctx.beginPath();
+                ctx.moveTo(bx - 10, by - flap);
+                ctx.quadraticCurveTo(bx - 4, by - 5, bx, by);
+                ctx.quadraticCurveTo(bx + 4, by - 5, bx + 10, by - flap);
+                ctx.stroke();
+            });
+        }
+
+        // Vẽ một lớp sóng biển
+        function drawWaveLayer(baseY, color, tOffset, ampMult) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(0, height);
+            for (let x = 0; x <= width + 20; x += 15) {
+                const y = getWaveY(x, time + tOffset, baseY, ampMult);
+                ctx.lineTo(x, y);
+            }
+            ctx.lineTo(width, height);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // Vẽ con thuyền và danh sách học sinh ngồi trên đò
+        function drawBoatAndPassengers(baseWaterY) {
+            const boatCenterX = width * 0.5;
+            // Tính độ cao và góc nghiêng của thuyền dựa trên 2 điểm đầu và cuối thuyền
+            const boatHalfW = Math.min(260, width * 0.42);
+            const leftY = getWaveY(boatCenterX - boatHalfW * 0.7, time, baseWaterY, 1.0);
+            const rightY = getWaveY(boatCenterX + boatHalfW * 0.7, time, baseWaterY, 1.0);
+            const boatCenterY = (leftY + rightY) / 2 + 6;
+            const angle = Math.atan2(rightY - leftY, boatHalfW * 1.4);
+
+            ctx.save();
+            ctx.translate(boatCenterX, boatCenterY);
+            ctx.rotate(angle);
+
+            // 1. Vẽ cột buồm & cánh buồm lớn phía sau
+            const mastHeight = Math.min(155, height * 0.36);
+            ctx.fillStyle = '#78350F';
+            ctx.fillRect(-5, -mastHeight - 15, 10, mastHeight + 15);
+
+            // Cánh buồm chính căng gió
+            const windBulge = 22 + Math.sin(time * 4) * 5 * waveIntensity;
+            ctx.fillStyle = '#FEF3C7';
+            ctx.strokeStyle = '#F59E0B';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(5, -mastHeight - 10);
+            ctx.quadraticCurveTo(boatHalfW * 0.65 + windBulge, -mastHeight * 0.55, boatHalfW * 0.55, -24);
+            ctx.lineTo(5, -24);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Cánh buồm phụ phía mũi
+            ctx.fillStyle = '#FDE68A';
+            ctx.beginPath();
+            ctx.moveTo(-5, -mastHeight + 5);
+            ctx.quadraticCurveTo(-boatHalfW * 0.55 - windBulge * 0.6, -mastHeight * 0.45, -boatHalfW * 0.55, -24);
+            ctx.lineTo(-5, -24);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Lá cờ nhỏ trên đỉnh cột buồm
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.moveTo(0, -mastHeight - 15);
+            ctx.lineTo(28 + Math.sin(time * 8) * 4, -mastHeight - 8);
+            ctx.lineTo(0, -mastHeight - 1);
+            ctx.closePath();
+            ctx.fill();
+
+            // 2. Vẽ các học sinh đang ngồi trên boong thuyền
+            const activeStudents = students.filter(s => !s.called);
+            const maxVisible = Math.min(activeStudents.length, width < 500 ? 6 : 10);
+            
+            if (maxVisible > 0) {
+                const deckSpan = boatHalfW * 1.45;
+                const spacing = deckSpan / (maxVisible + 1);
+
+                for (let i = 0; i < maxVisible; i++) {
+                    const st = activeStudents[i];
+                    const px = -deckSpan / 2 + spacing * (i + 1);
+                    const py = -22;
+                    const isHighlighted = (st.id === highlightedStudentId);
+
+                    ctx.save();
+                    ctx.translate(px, py);
+
+                    // Hiệu ứng nhún nhảy nhẹ khi ngủ gật
+                    const nodOffset = isHighlighted ? -8 : Math.sin(time * 3 + i) * 2.5;
+                    ctx.translate(0, nodOffset);
+
+                    // Vòng sáng hào quang nếu đang được quét trúng
+                    if (isHighlighted) {
+                        ctx.fillStyle = 'rgba(250, 204, 21, 0.55)';
+                        ctx.beginPath();
+                        ctx.arc(0, -14, 28, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Thân áo học sinh
+                    ctx.fillStyle = isHighlighted ? '#F59E0B' : '#3B82F6';
+                    ctx.beginPath();
+                    ctx.roundRect(-12, -8, 24, 16, 6);
+                    ctx.fill();
+
+                    // Đầu / Avatar Emoji
+                    ctx.font = isHighlighted ? '28px sans-serif' : '22px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(st.avatar, 0, -18);
+
+                    // Chữ Zzz bay lên biểu thị đang ngủ quên
+                    if (!isHighlighted) {
+                        const zFloat = ((time * 18 + i * 11) % 20);
+                        ctx.fillStyle = `rgba(30, 58, 138, ${1 - zFloat / 20})`;
+                        ctx.font = 'bold 11px Nunito, sans-serif';
+                        ctx.fillText('zZ', 12 + zFloat * 0.4, -26 - zFloat);
+                    } else {
+                        // Dấu chấm than giật mình khi bị gọi
+                        ctx.fillStyle = '#DC2626';
+                        ctx.font = '900 18px Nunito, sans-serif';
+                        ctx.fillText('❗', 0, -42);
+                    }
+
+                    // Bảng tên nhỏ phía dưới từng học sinh
+                    const shortName = st.name.split(' ').slice(-2).join(' ');
+                    ctx.font = isHighlighted ? '800 12px Nunito, sans-serif' : '700 10px Nunito, sans-serif';
+                    const textWidth = ctx.measureText(shortName).width;
+                    
+                    ctx.fillStyle = isHighlighted ? '#DC2626' : 'rgba(255, 255, 255, 0.92)';
+                    ctx.beginPath();
+                    ctx.roundRect(-textWidth / 2 - 6, 4, textWidth + 12, 16, 6);
+                    ctx.fill();
+
+                    ctx.fillStyle = isHighlighted ? '#FFFFFF' : '#0F172A';
+                    ctx.fillText(shortName, 0, 12);
+
+                    ctx.restore();
+                }
+
+                // Nếu lớp đông hơn số lượng hiển thị trên boong, hiện badge "+X bạn"
+                if (activeStudents.length > maxVisible) {
+                    const extra = activeStudents.length - maxVisible;
+                    ctx.fillStyle = '#0284C7';
+                    ctx.beginPath();
+                    ctx.roundRect(boatHalfW * 0.55, -45, 58, 22, 10);
+                    ctx.fill();
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.font = '800 11px Nunito, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`+${extra} bạn`, boatHalfW * 0.55 + 29, -34);
+                }
+            }
+
+            // 3. Vẽ thân thuyền gỗ lớn đè lên phần chân hành khách
+            ctx.fillStyle = '#92400E';
+            ctx.strokeStyle = '#451A03';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-boatHalfW, -16);
+            ctx.lineTo(boatHalfW, -16);
+            ctx.lineTo(boatHalfW * 0.72, 26);
+            ctx.lineTo(-boatHalfW * 0.72, 26);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Viền trang trí vàng cam trên thân thuyền
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.moveTo(-boatHalfW * 0.94, -6);
+            ctx.lineTo(boatHalfW * 0.94, -6);
+            ctx.lineTo(boatHalfW * 0.88, 3);
+            ctx.lineTo(-boatHalfW * 0.88, 3);
+            ctx.closePath();
+            ctx.fill();
+
+            // Chữ tên thuyền ở giữa thân
+            ctx.fillStyle = '#FEF3C7';
+            ctx.font = '800 12px Nunito, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('⛵ CHUYẾN ĐÒ TRI THỨC', 0, 16);
+
+            ctx.restore();
+        }
+
+        // Vòng lặp hoạt ảnh chính
+        let lastTimestamp = 0;
+        function animate(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = (timestamp - lastTimestamp) / 1000;
+            lastTimestamp = timestamp;
+
+            time += dt * boatSpeedMultiplier;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // 1. Bầu trời, mặt trời, mây, chim hải âu
+            drawSun();
+            drawClouds(dt);
+            drawSeagulls(time);
+
+            const baseWaterY = height * 0.64;
+
+            // 2. Lớp sóng xa (màu xanh nhạt)
+            drawWaveLayer(baseWaterY - 14, 'rgba(14, 165, 233, 0.45)', 1.2, 0.75);
+
+            // 3. Con thuyền và các học sinh trên thuyền
+            drawBoatAndPassengers(baseWaterY);
+
+            // 4. Lớp sóng giữa (màu xanh đại dương)
+            drawWaveLayer(baseWaterY + 8, 'rgba(2, 132, 199, 0.78)', 0, 1.0);
+
+            // 5. Lớp sóng gần nhất phía trước thuyền (tạo cảm giác thuyền chìm trong sóng)
+            drawWaveLayer(baseWaterY + 26, 'rgba(3, 105, 161, 0.92)', -1.5, 1.15);
+
+            requestAnimationFrame(animate);
+        }
+
+        // Khởi chạy toàn bộ ứng dụng khi trang tải xong
+        window.onload = function() {
+            initData();
+            resizeCanvas();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
